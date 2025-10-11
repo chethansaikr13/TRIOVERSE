@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>No Internet Classroom — Offline-Friendly EdTech</title>
+  <meta name="description" content="Demo single-file progressive website: offline sync, accessibility, printable cards with QR, adaptive modules, IEP tracking." />
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#4f46e5;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{
+      font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+      margin:0;
+      background:linear-gradient(180deg,#071024 0%, #081229 60%);
+      color:#e6eef8;
+      -webkit-font-smoothing:antialiased
+    }
+    header{display:flex;align-items:center;gap:1rem;padding:1rem;backdrop-filter:blur(4px);}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700}
+    h1{font-size:1.15rem;margin:0}
+    .container{display:grid;grid-template-columns:360px 1fr;gap:1rem;padding:1rem}
+    nav{background:var(--card);border-radius:12px;padding:0.75rem;height:calc(100vh - 120px);overflow:auto}
+    nav button{width:100%;display:block;margin:0.25rem 0;padding:0.6rem;border-radius:8px;border:none;background:transparent;color:var(--muted);text-align:left;cursor:pointer;transition:background 0.2s, color 0.2s;}
+    nav button:hover{background:rgba(79,70,229,0.08);}
+    nav button.active{background:linear-gradient(90deg, rgba(79,70,229,0.12), rgba(6,182,212,0.06));color:#fff}
+    main{padding:1rem;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:12px;min-height:70vh;transition:opacity 0.3s;}
+    .card{background:var(--glass);padding:1rem;border-radius:10px;margin-bottom:1rem;box-shadow:0 4px 6px rgba(0,0,0,0.1);transition:transform 0.2s;}
+    .card:hover{transform:translateY(-2px);}
+    .flex{display:flex;gap:0.75rem;align-items:center}
+    .btn{padding:0.5rem 0.8rem;border-radius:8px;border:none;background:var(--accent);color:white;cursor:pointer;transition:background 0.2s, transform 0.2s;}
+    .btn:hover{background:#4338ca;transform:scale(1.05);}
+    input,select,textarea{width:100%;padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;transition:border 0.2s;}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);}
+    .tutor-chat{height:320px;overflow:auto;padding:0.6rem;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);box-shadow:inset 0 1px 2px rgba(0,0,0,0.1);}
+    .message{margin:0.4rem 0;padding:0.5rem;border-radius:8px;max-width:80%;animation:fadeIn 0.3s;}
+    .message.user{background:rgba(79,70,229,0.12);margin-left:auto}
+    .message.bot{background:rgba(255,255,255,0.03)}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+    .grid-3{display:grid;grid-template-columns:1fr 1fr;gap:0.5rem}
+    .accessibility-list li{margin:0.25rem 0}
+    #cardPreview { border: 1px solid rgba(255,255,255,0.1); padding: 1rem; margin-top: 1rem; background: var(--card); border-radius: 8px; }
+    #cardPreview img { display: block; margin: 0 auto; max-width: 200px; }
+    .loading { color: var(--muted); font-style: italic; }
+    .status { margin-top: 0.5rem; font-size: 0.9rem; }
+    .error { color: #ef4444; }
+    .success { color: #22c55e; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo" aria-label="No Internet Classroom Logo">NIC</div>
+    <div>
+      <h1>No Internet Classroom — Offline-Friendly EdTech</h1>
+    </div>
+  </header>
+
+  <div class="container">
+    <nav aria-label="No Internet Classroom Features Navigation">
+      <button data-view="tutor" class="active">Tutor (Chat + Voice)</button>
+      <button data-view="translator">Real-time Classroom Translator</button>
+      <button data-view="offline">Offline Sync & Assessments</button>
+      <button data-view="accessibility">Accessibility & Differently-abled Features</button>
+      <button data-view="printcards">Printable Cards + QR</button>
+      <button data-view="iep">IEP Tracker</button>
+      <button data-view="community">Community Storytelling</button>
+      <hr />
+    </nav>
+
+    <main>
+      <!-- TUTOR -->
+      <section id="tutor" class="view">
+        <div class="card">
+          <h2>AI Learning Assistant</h2>
+          <div class="flex" style="margin-top:0.75rem">
+            <select id="langSelect" aria-label="Select tutor language">
+              <option value="en" selected>English</option>
+            </select>
+            <button id="voiceToggle" class="btn" aria-label="Toggle voice input for tutor">Start Voice Tutor</button>
+          </div>
+          <div class="tutor-chat" id="chat" role="log" aria-live="polite" tabindex="0" style="margin-top:0.75rem">
+          </div>
+          <div class="flex" style="margin-top:0.75rem">
+            <input id="userInput" placeholder="Ask a question or type a concept (e.g., 'Photosynthesis')" aria-label="Tutor input" aria-describedby="chat-instruction" />
+            <button id="sendBtn" class="btn" aria-label="Send tutor question">Send</button>
+          </div>
+          <div id="chat-instruction" style="display:none">Type your question and press Send or Enter to get a response from the AI tutor.</div>
+        </div>
+      </section>
+
+      <!-- TRANSLATOR -->
+      <section id="translator" class="view" style="display:none">
+        <div class="card">
+          <h2>Real-time Classroom Translator</h2>
+          <div class="flex">
+            <button id="startRec" class="btn" aria-label="Start microphone for translation">Start Mic (Translate)</button>
+            <select id="targetLang" aria-label="Select target language for translation">
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div style="margin-top:0.75rem"><strong>Live transcript</strong></div>
+          <div id="transcript" style="padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.03);min-height:120px;margin-top:0.4rem"></div>
+        </div>
+        <div class="card">
+          <h3>Classroom subtitle overlay</h3>
+          <button id="overlayToggle" class="btn" aria-label="Toggle subtitle overlay">Toggle Subtitle Overlay</button>
+        </div>
+      </section>
+
+      <!-- OFFLINE -->
+      <section id="offline" class="view" style="display:none">
+        <div class="card">
+          <h2>Offline-first Learning</h2>
+          <div class="grid-3">
+            <div>
+              <h4>Save Progress</h4>
+              <input id="saveLesson" placeholder="Lesson ID (e.g., L1)" aria-label="Enter lesson ID" />
+              <button id="saveProgress" class="btn" aria-label="Save lesson progress">Save Progress</button>
+              <div id="progressStatus" class="status"></div>
+            </div>
+            <div>
+              <h4>Local Assessments</h4>
+              <button id="takeQuiz" class="btn" aria-label="Start offline quiz">Take Offline Quiz</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Assessments (local)</h3>
+          <div id="quizArea" style="min-height:140px"></div>
+        </div>
+      </section>
+
+      <!-- ACCESSIBILITY -->
+      <section id="accessibility" class="view" style="display:none">
+        <div class="card">
+          <h2>Accessibility & Assistive Features</h2>
+          <ul class="accessibility-list">
+            <li>Screen-reader friendly (ARIA roles, live regions)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Assistive Recordings by Subject</h3>
+          <div style="margin-top:0.5rem">
+            <h4>Mathematics – Algebra</h4>
+            <div id="recMath" class="loading" style="min-height:60px; border:1px dashed rgba(255,255,255,0.3); border-radius:8px; padding:0.5rem; margin-bottom:0.75rem;">
+              Loading audio...
+            </div>
+
+            <h4>Science – Photosynthesis</h4>
+            <div id="recScience" class="loading" style="min-height:60px; border:1px dashed rgba(255,255,255,0.3); border-radius:8px; padding:0.5rem; margin-bottom:0.75rem;">
+              Loading audio...
+            </div>
+
+            <h4>Languages – Noun</h4>
+            <div id="recLang" class="loading" style="min-height:60px; border:1px dashed rgba(255,255,255,0.3); border-radius:8px; padding:0.5rem; margin-bottom:0.75rem;">
+              Loading audio...
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRINT CARDS -->
+      <section id="printcards" class="view" style="display:none">
+        <div class="card">
+          <h2>Printable Cards (Offline → Online)</h2>
+          <div id="cardPreview" style="margin-top:0.75rem">
+            <img src="http://localhost:5000/qr-pdf" alt="QR Code for videos" style="max-width: 200px; display: block; margin: 0 auto;">
+          </div>
+          <div class="flex" style="margin-top:0.5rem">
+            <button id="printCard" class="btn" aria-label="Print lesson card">Print Card</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- IEP -->
+      <section id="iep" class="view" style="display:none">
+        <div class="card">
+          <h2>IEP Creator & Tracker</h2>
+          <input id="iepName" placeholder="Student name" aria-label="Enter student name" />
+          <textarea id="iepGoals" placeholder="Goals (short, measurable)" rows="3" aria-label="Enter IEP goals"></textarea>
+          <div class="flex" style="margin-top:0.5rem">
+            <button id="saveIep" class="btn" aria-label="Save IEP">Save IEP</button>
+            <button id="viewIeps" class="btn" aria-label="View saved IEPs">View IEPs</button>
+          </div>
+          <div id="iepList" style="margin-top:0.5rem"></div>
+          <div id="iepStatus" class="status"></div>
+        </div>
+      </section>
+
+      <!-- COMMUNITY -->
+      <section id="community" class="view" style="display:none">
+        <div class="card">
+          <h2>Community Storytelling (Local-first)</h2>
+          <input id="storyTitle" placeholder="Story title" aria-label="Enter story title" />
+          <textarea id="storyText" rows="3" placeholder="Type a description" aria-label="Enter story description"></textarea>
+          <div class="flex" style="margin-top:0.5rem">
+            <button id="saveStory" class="btn" aria-label="Save story locally">Save Story Locally</button>
+          </div>
+          <div id="storyList" style="margin-top:0.5rem"></div>
+          <div id="storyStatus" class="status"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="subtitleOverlay" style="position:fixed;left:0;right:0;bottom:0;padding:1rem;background:rgba(2,6,23,0.9);color:white;font-size:1.4rem;display:none;text-align:center;z-index:1000" aria-live="polite"></div>
+
+  <script>
+    // Sanitize text to prevent XSS
+    function sanitizeText(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Display status messages
+    function showStatus(id, message, isError = false) {
+      const element = document.getElementById(id);
+      element.innerHTML = `<p class="${isError ? 'error' : 'success'}">${sanitizeText(message)}</p>`;
+      setTimeout(() => element.innerHTML = '', 5000);
+    }
+
+    // View router
+    document.querySelectorAll('nav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const view = btn.dataset.view;
+        document.querySelectorAll('main .view').forEach(s => s.style.display = s.id === view ? '' : 'none');
+        if (view === 'accessibility') {
+          loadAudios();
+        } else if (view === 'iep') {
+          displayIeps();
+        } else if (view === 'community') {
+          displayStories();
+        }
+      });
+    });
+
+    // Tutor chat
+    const chat = document.getElementById("chat");
+    const langSelect = document.getElementById("langSelect");
+    const voiceToggle = document.getElementById("voiceToggle");
+    const userInput = document.getElementById("userInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    // Predefined study-related responses
+    const qa = {
+      "hi": "Hello! I'm here to help you with your studies. Ask me about topics like photosynthesis, algebra, or gravity!",
+      "hello": "Hello! I'm here to help you with your studies. Ask me about topics like photosynthesis, algebra, or gravity!",
+      "what is photosynthesis": "Photosynthesis is the process by which green plants, algae, and some bacteria convert light energy into chemical energy stored in glucose. It occurs in chloroplasts, using sunlight, carbon dioxide, and water to produce glucose and oxygen. The equation is: 6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂.",
+      "explain photosynthesis": "Photosynthesis is the process by which green plants use sunlight to synthesize food from carbon dioxide and water, producing glucose and oxygen.",
+      "what is algebra": "Algebra is a branch of mathematics that uses symbols, usually letters, to represent numbers and quantities in equations and formulas. It involves solving equations, manipulating expressions, and studying structures like variables, constants, and operations.",
+      "define noun": "A noun is a word used to identify any of a class of people, places, or things.",
+      "what is computer": "A computer is an electronic device that processes information and performs tasks according to instructions.",
+      "who is apj abdul kalam": "Dr. A.P.J. Abdul Kalam was the 11th President of India and a renowned aerospace scientist, known as the 'Missile Man of India'.",
+      "what is a triangle": "A triangle is a polygon with three sides and three angles. The sum of its interior angles is always 180 degrees. Types include equilateral (all sides equal), isosceles (two sides equal), and scalene (no sides equal).",
+      "what is gravity": "Gravity is the force that attracts objects toward each other, causing them to come together or move closer. On Earth, it gives objects weight and causes them to fall to the ground when dropped. It’s described by Newton’s law: F = G * (m₁m₂/r²).",
+      "what is a chemical bond": "A chemical bond is a force that holds atoms together in a molecule or compound. Common types include covalent bonds (electrons shared), ionic bonds (electrons transferred), and metallic bonds (electrons delocalized).",
+      "what is dna": "DNA (Deoxyribonucleic Acid) is a molecule that carries genetic information in living organisms. It has a double-helix structure, with nucleotides containing bases (adenine, thymine, cytosine, guanine) that encode instructions for building proteins.",
+      "what is the renaissance": "The Renaissance was a cultural movement from the 14th to 17th centuries in Europe, marked by a revival of art, literature, and learning. It emphasized humanism, science, and classical ideas, with figures like Leonardo da Vinci and Michelangelo.",
+      "what is a metaphor": "A metaphor is a figure of speech that describes something by comparing it to another unrelated thing, implying they share characteristics, without using 'like' or 'as.' Example: 'Time is a thief' suggests time steals moments.",
+      "what is a volcano": "A volcano is a landform where molten rock (magma), ash, and gases erupt from Earth’s crust. They form at tectonic plate boundaries or hotspots. Types include shield, stratovolcano, and cinder cone.",
+      "what is a variable in programming": "In programming, a variable is a named storage location that holds data, which can be changed during program execution. For example, in Python, `x = 10` assigns the value 10 to the variable `x`.",
+      "what is mitosis": "Mitosis is the process of cell division in which a single cell divides into two identical daughter cells, each with the same number of chromosomes. It consists of stages: prophase, metaphase, anaphase, and telophase.",
+      "what is a quadratic equation": "A quadratic equation is a polynomial equation of the form ax² + bx + c = 0, where a, b, and c are constants and a ≠ 0. It can be solved using the quadratic formula: x = [-b ± √(b² - 4ac)] / (2a).",
+      "what is momentum": "Momentum is a measure of an object’s motion, calculated as the product of its mass and velocity (p = mv). It is conserved in a closed system unless acted upon by external forces.",
+      "what is an acid": "An acid is a substance that donates hydrogen ions (H⁺) in a solution, lowering the pH. Examples include hydrochloric acid (HCl) and sulfuric acid (H₂SO₄).",
+      "what is the industrial revolution": "The Industrial Revolution was a period in the 18th to 19th centuries marked by the transition from agrarian to industrial economies, driven by advancements in machinery, steam power, and manufacturing.",
+      "what is alliteration": "Alliteration is a literary device where consecutive words begin with the same consonant sound, used for emphasis or rhythm. Example: 'Peter Piper picked a peck of pickled peppers.'",
+      "what is a glacier": "A glacier is a large, slow-moving mass of ice formed from compacted snow, found in polar regions or high mountains, shaping landscapes through erosion and deposition.",
+      "what is a function in programming": "A function in programming is a reusable block of code that performs a specific task, often accepting inputs (parameters) and returning an output. Example: In Python, `def add(a, b): return a + b`.",
+      "what is osmosis": "Osmosis is the movement of water molecules across a semi-permeable membrane from an area of lower solute concentration to an area of higher solute concentration.",
+      "what is a derivative": "A derivative in calculus measures the rate of change of a function with respect to a variable. It represents the slope of the tangent line to the function’s graph at a point.",
+      "what is kinetic energy": "Kinetic energy is the energy an object possesses due to its motion, calculated as KE = (1/2)mv², where m is mass and v is velocity.",
+      "what is a base in chemistry": "A base is a substance that accepts hydrogen ions (H⁺) or donates hydroxide ions (OH⁻) in a solution, increasing the pH. Examples include sodium hydroxide (NaOH).",
+      "what is the french revolution": "The French Revolution (1789–1799) was a period of radical social and political change in France, marked by the overthrow of the monarchy and the rise of democratic ideals.",
+      "what is a simile": "A simile is a figure of speech that compares two things using 'like' or 'as.' Example: 'Her smile was as bright as the sun.'",
+      "what is a peninsula": "A peninsula is a landmass surrounded by water on three sides but connected to a mainland. Example: The Iberian Peninsula includes Spain and Portugal.",
+      "what is a loop in programming": "A loop in programming is a control structure that repeats a block of code until a condition is met. Example: In Python, `for i in range(5): print(i)` prints numbers 0 to 4.",
+      "what is cellular respiration": "Cellular respiration is the process by which cells convert glucose and oxygen into energy (ATP), carbon dioxide, and water. The equation is: C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + ATP.",
+      "what is a polynomial": "A polynomial is a mathematical expression consisting of variables and coefficients, combined using addition, subtraction, and multiplication. Example: 3x² + 2x + 1.",
+      "what is work in physics": "Work is the transfer of energy when a force is applied to an object over a distance, calculated as W = F * d * cos(θ), where F is force, d is distance, and θ is the angle.",
+      "what is an element": "An element is a pure substance made of atoms with the same number of protons, listed in the periodic table. Example: Hydrogen (H) has one proton.",
+      "what is world war i": "World War I (1914–1918) was a global conflict involving the Allied and Central Powers, triggered by the assassination of Archduke Franz Ferdinand, fought primarily in trenches.",
+      "what is personification": "Personification is a literary device where human characteristics are attributed to non-human things. Example: 'The wind whispered through the trees.'",
+      "what is a desert": "A desert is a dry, arid region with low precipitation, supporting sparse vegetation and extreme temperatures. Example: The Sahara Desert.",
+      "what is an array in programming": "An array is a data structure that stores a collection of elements, typically of the same type, accessed by indices. Example: In JavaScript, `let arr = [1, 2, 3];`.",
+      "what is meiosis": "Meiosis is a type of cell division that produces four daughter cells with half the number of chromosomes, used in sexual reproduction to form gametes like sperm and eggs.",
+      "what is a logarithm": "A logarithm is the exponent to which a base must be raised to produce a number. Example: log₂(8) = 3, because 2³ = 8.",
+      "what is potential energy": "Potential energy is the stored energy an object has due to its position or state, calculated as PE = mgh for gravitational potential, where m is mass, g is gravity, and h is height.",
+      "what is a catalyst": "A catalyst is a substance that increases the rate of a chemical reaction without being consumed in the process, by lowering the activation energy.",
+      "what is the american revolution": "The American Revolution (1775–1783) was a conflict where the 13 American colonies fought for independence from British rule, leading to the formation of the United States.",
+      "what is irony": "Irony is a literary device where the intended meaning differs from the literal meaning, often for humorous or dramatic effect. Example: A fire station burning down.",
+      "what is a river": "A river is a large, flowing body of water that usually empties into a sea or ocean. Example: The Nile River.",
+      "what is a conditional statement in programming": "A conditional statement in programming executes code based on a condition. Example: In Python, `if x > 0: print('Positive')` checks if x is positive.",
+      "what is natural selection": "Natural selection is the process where organisms with traits better suited to their environment are more likely to survive and reproduce, driving evolution.",
+      "what is a matrix": "A matrix is a rectangular array of numbers arranged in rows and columns, used in linear algebra for transformations and solving systems of equations.",
+      "what is friction": "Friction is the force that opposes motion between two surfaces in contact, caused by surface irregularities. It can be kinetic or static.",
+      "what is a molecule": "A molecule is a group of atoms bonded together, representing the smallest unit of a chemical compound that retains its properties. Example: H₂O (water).",
+      "what is the civil rights movement": "The Civil Rights Movement (1950s–1960s) was a struggle for equal rights for African Americans in the U.S., marked by events like the Montgomery Bus Boycott and Martin Luther King Jr.’s leadership.",
+      "what is hyperbole": "Hyperbole is an exaggerated statement not meant to be taken literally, used for emphasis. Example: 'I’m so hungry I could eat a horse.'",
+      "what is a mountain": "A mountain is a large landform that rises prominently above its surroundings, typically with steep slopes and a peak. Example: Mount Everest.",
+      "what is a class in programming": "A class in programming is a blueprint for creating objects, defining properties and methods. Example: In Python, `class Dog: def bark(self): print('Woof')`.",
+      "default": "Sorry, I don't have an answer for that question. Try asking about one of the 50 study topics, such as photosynthesis, algebra, or gravity."
+    };
+
+    // Function to normalize questions
+    function normalizeQuestion(text) {
+      return text.toLowerCase().trim().replace(/[?.!]+$/, "").replace(/\s+/g, " ");
+    }
+
+    // Simple fuzzy matching for common misspellings
+    function fuzzyMatch(input, target) {
+      const cleanInput = input.replace(/[^a-z0-9\s]/g, "");
+      const cleanTarget = target.replace(/[^a-z0-9\s]/g, "");
+      if (cleanInput === cleanTarget) return true;
+      const maxDistance = Math.floor(cleanTarget.length * 0.3);
+      let distance = 0;
+      for (let i = 0; i < Math.min(cleanInput.length, cleanTarget.length); i++) {
+        if (cleanInput[i] !== cleanTarget[i]) distance++;
+        if (distance > maxDistance) return false;
+      }
+      return Math.abs(cleanInput.length - cleanTarget.length) <= maxDistance;
+    }
+
+    // Function to get bot response
+    function getBotResponse(userMessage) {
+      const normalized = normalizeQuestion(userMessage);
+      for (const key in qa) {
+        if (key === "default") continue;
+        if (fuzzyMatch(normalized, key)) return qa[key];
+      }
+      return qa.default;
+    }
+
+    // Function to push messages to the chat
+    function pushMessage(text, who = "bot") {
+      const m = document.createElement("div");
+      m.className = `message ${who}`;
+      m.innerHTML = sanitizeText(text);
+      chat.appendChild(m);
+      chat.scrollTop = chat.scrollHeight;
+      chat.focus();
+    }
+
+    // Handle text input submission
+    function handleInputSubmission() {
+      const question = userInput.value.trim();
+      if (!question) {
+        pushMessage("Please enter a question.", "bot");
+        return;
+      }
+      pushMessage(question, "user");
+      const response = getBotResponse(question);
+      pushMessage(response, "bot");
+      userInput.value = '';
+    }
+
+    sendBtn.addEventListener('click', handleInputSubmission);
+    userInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        handleInputSubmission();
+      }
+    });
+
+    // Voice tutor
+    let recognition, listening = false;
+    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.onstart = () => {
+        voiceToggle.textContent = "Stop Voice Tutor";
+        listening = true;
+        pushMessage("Voice input started. Speak your question.", "bot");
+      };
+      recognition.onresult = e => {
+        const transcript = e.results[0][0].transcript;
+        pushMessage(transcript, "user");
+        const response = getBotResponse(transcript);
+        pushMessage(response, "bot");
+      };
+      recognition.onend = () => {
+        voiceToggle.textContent = "Start Voice Tutor";
+        listening = false;
+      };
+      recognition.onerror = e => {
+        let errorMessage = "Voice input error: ";
+        switch (e.error) {
+          case 'no-speech':
+            errorMessage += "No speech detected. Try speaking clearly.";
+            break;
+          case 'not-allowed':
+            errorMessage += "Microphone access denied. Please allow microphone permissions.";
+            break;
+          default:
+            errorMessage += e.error + ". Try again.";
+        }
+        pushMessage(errorMessage, "bot");
+        voiceToggle.textContent = "Start Voice Tutor";
+        listening = false;
+      };
+    } else {
+      voiceToggle.disabled = true;
+      voiceToggle.textContent = "Voice Not Supported";
+      pushMessage("Voice input is not supported in this browser. Please use text input.", "bot");
+    }
+
+    // Update recognition language when langSelect changes
+    langSelect.addEventListener('change', () => {
+      if (recognition && listening) {
+        recognition.stop();
+        pushMessage("Language changed. Restarting voice input.", "bot");
+        setTimeout(() => {
+          recognition.lang = langSelect.value === "te" ? "te-IN" : "en-IN";
+          recognition.start();
+        }, 100);
+      }
+    });
+
+    voiceToggle.addEventListener('click', () => {
+      if (!recognition) return;
+      if (!listening) {
+        try {
+          recognition.lang = langSelect.value === "te" ? "te-IN" : "en-IN";
+          recognition.start();
+        } catch (e) {
+          pushMessage("Failed to start voice input. Please try again.", "bot");
+        }
+      } else {
+        recognition.stop();
+      }
+    });
+
+    // Translator demo
+    const startRec = document.getElementById('startRec');
+    const transcriptEl = document.getElementById('transcript');
+    const overlayToggle = document.getElementById('overlayToggle');
+    const subtitleOverlay = document.getElementById('subtitleOverlay');
+    let transRecListening = false, transRec;
+
+    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+      transRec = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      transRec.continuous = true;
+      transRec.interimResults = true;
+      transRec.onresult = ev => {
+        const interim = Array.from(ev.results).map(r => r[0].transcript).join('');
+        transcriptEl.textContent = interim;
+        subtitleOverlay.textContent = interim;
+      };
+      transRec.onerror = e => {
+        let errorMessage = "Translator speech recognition error: ";
+        switch (e.error) {
+          case 'no-speech':
+            errorMessage += "No speech detected. Try speaking clearly.";
+            break;
+          case 'not-allowed':
+            errorMessage += "Microphone access denied. Please allow microphone permissions.";
+            break;
+          default:
+            errorMessage += e.error + ". Try again.";
+        }
+        transcriptEl.textContent = errorMessage;
+        startRec.textContent = "Start Mic (Translate)";
+        transRecListening = false;
+      };
+      transRec.onend = () => {
+        startRec.textContent = "Start Mic (Translate)";
+        transRecListening = false;
+      };
+    } else {
+      startRec.disabled = true;
+      transcriptEl.textContent = "Voice input is not supported in this browser. Please use text input.";
+    }
+
+    startRec.addEventListener('click', () => {
+      if (!transRec) return;
+      if (!transRecListening) {
+        try {
+          transRec.lang = 'en-IN';
+          transRec.start();
+          startRec.textContent = 'Stop Mic';
+          transRecListening = true;
+        } catch (e) {
+          console.error("Error starting translator recognition:", e);
+          transcriptEl.textContent = "Failed to start voice input. Please try again.";
+        }
+      } else {
+        transRec.stop();
+      }
+    });
+
+    overlayToggle.addEventListener('click', () => {
+      subtitleOverlay.style.display = subtitleOverlay.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // Offline IndexedDB demo
+    function openDB() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('nic-db', 2); // Updated to version 2
+        r.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('progress')) {
+            db.createObjectStore('progress', { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains('ieps')) {
+            db.createObjectStore('ieps', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!db.objectStoreNames.contains('stories')) {
+            db.createObjectStore('stories', { keyPath: 'id', autoIncrement: true });
+          }
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => {
+          console.error('IndexedDB open error:', r.error);
+          rej(new Error(`Failed to open database: ${r.error.message}`));
+        };
+      });
+    }
+
+    async function saveProgress(id, data) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction('progress', 'readwrite');
+        const store = tx.objectStore('progress');
+        await new Promise((res, rej) => {
+          const request = store.put({ id, data, updated: Date.now() });
+          request.onsuccess = () => res();
+          request.onerror = () => rej(request.error);
+        });
+        return true;
+      } catch (e) {
+        throw new Error('Failed to save progress: ' + e.message);
+      }
+    }
+
+    document.getElementById('saveProgress').addEventListener('click', async () => {
+      const id = document.getElementById('saveLesson').value.trim() || ('L' + Date.now());
+      try {
+        await saveProgress(id, { progress: Math.floor(Math.random() * 100) });
+        showStatus('progressStatus', `Progress saved successfully: ${id}`, false);
+      } catch (e) {
+        showStatus('progressStatus', e.message, true);
+      }
+    });
+
+    document.getElementById('takeQuiz').addEventListener('click', () => {
+      const qArea = document.getElementById('quizArea');
+      qArea.innerHTML = '';
+      const q = { q: 'What color is chlorophyll?', options: ['Green', 'Red', 'Blue'], ans: 0 };
+      const qEl = document.createElement('div');
+      qEl.innerHTML = '<strong>' + q.q + '</strong><br>' + q.options.map((o, i) => '<label><input type="radio" name="opt" value="' + i + '"> ' + o + '</label><br>').join('');
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'Submit';
+      btn.addEventListener('click', () => {
+        const sel = parseInt(qEl.querySelector('input[name="opt"]:checked')?.value);
+        alert(sel === q.ans ? 'Correct!' : 'Wrong. Correct answer: ' + q.options[q.ans]);
+        qArea.innerHTML = '';
+      });
+      qArea.appendChild(qEl);
+      qArea.appendChild(btn);
+    });
+
+    // IEP Tracker: Save and View IEPs using IndexedDB
+    async function saveIep(name, goals) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction('ieps', 'readwrite');
+        const store = tx.objectStore('ieps');
+        await new Promise((res, rej) => {
+          const request = store.add({ name, goals, timestamp: Date.now() });
+          request.onsuccess = () => res();
+          request.onerror = () => rej(request.error);
+        });
+        return true;
+      } catch (e) {
+        throw new Error('Failed to save IEP: ' + e.message);
+      }
+    }
+
+    async function displayIeps() {
+      const iepList = document.getElementById('iepList');
+      try {
+        const db = await openDB();
+        const tx = db.transaction('ieps', 'readonly');
+        const store = tx.objectStore('ieps');
+        const request = store.getAll();
+        await new Promise((res, rej) => {
+          request.onsuccess = () => {
+            iepList.innerHTML = '';
+            if (request.result.length === 0) {
+              iepList.textContent = 'No IEPs saved yet.';
+            } else {
+              request.result.forEach(iep => {
+                const div = document.createElement('div');
+                div.style.padding = '0.5rem';
+                div.style.borderBottom = '1px solid rgba(255,255,255,0.03)';
+                div.innerHTML = `<strong>${sanitizeText(iep.name)}</strong><br>${sanitizeText(iep.goals)}<br>Saved: ${new Date(iep.timestamp).toLocaleString()}`;
+                iepList.appendChild(div);
+              });
+            }
+            res();
+          };
+          request.onerror = () => rej(request.error);
+        });
+      } catch (e) {
+        showStatus('iepStatus', 'Failed to load IEPs: ' + e.message, true);
+      }
+    }
+
+    document.getElementById('saveIep').addEventListener('click', async () => {
+      const name = document.getElementById('iepName').value.trim();
+      const goals = document.getElementById('iepGoals').value.trim();
+      if (!name || !goals) {
+        showStatus('iepStatus', 'Please enter both student name and goals.', true);
+        return;
+      }
+      try {
+        await saveIep(name, goals);
+        document.getElementById('iepName').value = '';
+        document.getElementById('iepGoals').value = '';
+        showStatus('iepStatus', 'IEP saved successfully!', false);
+        displayIeps();
+      } catch (e) {
+        showStatus('iepStatus', e.message, true);
+      }
+    });
+
+    document.getElementById('viewIeps').addEventListener('click', displayIeps);
+
+    // Community Storytelling: Save and View Stories using IndexedDB
+    async function saveStory(title, text) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction('stories', 'readwrite');
+        const store = tx.objectStore('stories');
+        await new Promise((res, rej) => {
+          const request = store.add({ title, text, timestamp: Date.now() });
+          request.onsuccess = () => res();
+          request.onerror = () => rej(request.error);
+        });
+        return true;
+      } catch (e) {
+        throw new Error('Failed to save story: ' + e.message);
+      }
+    }
+
+    async function displayStories() {
+      const storyList = document.getElementById('storyList');
+      try {
+        const db = await openDB();
+        const tx = db.transaction('stories', 'readonly');
+        const store = tx.objectStore('stories');
+        const request = store.getAll();
+        await new Promise((res, rej) => {
+          request.onsuccess = () => {
+            storyList.innerHTML = '';
+            if (request.result.length === 0) {
+              storyList.textContent = 'No stories yet.';
+            } else {
+              request.result.forEach(story => {
+                const div = document.createElement('div');
+                div.style.padding = '0.5rem';
+                div.style.borderBottom = '1px solid rgba(255,255,255,0.03)';
+                div.innerHTML = `<strong>${sanitizeText(story.title)}</strong><br>${sanitizeText(story.text)}<br>Saved: ${new Date(story.timestamp).toLocaleString()}`;
+                storyList.appendChild(div);
+              });
+            }
+            res();
+          };
+          request.onerror = () => rej(request.error);
+        });
+      } catch (e) {
+        showStatus('storyStatus', 'Failed to load stories: ' + e.message, true);
+      }
+    }
+
+    document.getElementById('saveStory').addEventListener('click', async () => {
+      const title = document.getElementById('storyTitle').value.trim();
+      const text = document.getElementById('storyText').value.trim();
+      if (!title || !text) {
+        showStatus('storyStatus', 'Please enter both a title and story text.', true);
+        return;
+      }
+      try {
+        await saveStory(title, text);
+        document.getElementById('storyTitle').value = '';
+        document.getElementById('storyText').value = '';
+        showStatus('storyStatus', 'Story saved successfully!', false);
+        displayStories();
+      } catch (e) {
+        showStatus('storyStatus', e.message, true);
+      }
+    });
+
+    // Load audios function with retry and better error handling
+    async function loadAudios(retries = 3, delay = 2000) {
+      const audioDivs = {
+        'Mathematics – Algebra': document.getElementById('recMath'),
+        'Science – Photosynthesis': document.getElementById('recScience'),
+        'Languages – Noun': document.getElementById('recLang')
+      };
+
+      for (let attempt = 1; attempt <= retries; attempt++) {
+        try {
+          const res = await fetch('http://localhost:5000/audios', { method: 'GET', headers: { 'Accept': 'application/json' } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+          const data = await res.json();
+          
+          if (!data.audios || data.audios.length === 0) {
+            Object.values(audioDivs).forEach(div => {
+              div.innerHTML = '<em>No audio files available on server.</em>';
+              div.classList.remove('loading');
+            });
+            return;
+          }
+
+          Object.values(audioDivs).forEach(div => {
+            div.innerHTML = '<em>No matching audio found.</em>';
+            div.classList.remove('loading');
+          });
+
+          data.audios.forEach(audio => {
+            const targetDiv = audioDivs[audio.description];
+            if (targetDiv) {
+              targetDiv.innerHTML = `
+                <audio controls src="http://localhost:5000/audio/${audio.id}" aria-label="${sanitizeText(audio.description)} audio">
+                  Your browser does not support the audio element.
+                </audio>
+              `;
+              targetDiv.classList.remove('loading');
+            }
+          });
+          return;
+        } catch (e) {
+          console.error(`Attempt ${attempt} failed to load audios: ${e.message}`);
+          if (attempt === retries) {
+            Object.values(audioDivs).forEach(div => {
+              div.innerHTML = `<em>Failed to load audio: Server unreachable or invalid response. Please check connection.</em>`;
+              div.classList.remove('loading');
+            });
+          } else {
+            await new Promise(resolve => setTimeout(resolve, delay));
+          }
+        }
+      }
+    }
+
+    // Printable Cards functionality
+    const printCard = document.getElementById('printCard');
+    printCard.addEventListener('click', () => {
+      const printWindow = window.open('', '_blank');
+      printWindow.document.write('<html><head><title>Print Card</title></head><body>');
+      printWindow.document.write(document.getElementById('cardPreview').innerHTML);
+      printWindow.document.write('</body></html>');
+      printWindow.document.close();
+      printWindow.print();
+    });
+  </script>
+</body>
+</html>
