@@ -3,31 +3,67 @@ import socketserver
 import json
 import sqlite3
 import os
-from urllib.parse import parse_qs
-from urllib.parse import urlparse
+import shutil
+from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler
-import io
-import uuid
 import time
+import base64
 
 PORT = 5000
 DB = 'nic.db'
 UPLOAD_FOLDER = 'videos'
-if not os.path.exists(UPLOAD_FOLDER):
-    os.makedirs(UPLOAD_FOLDER)
+AUDIO_FOLDER = 'audios'
+
+# Create directories if they don't exist
+for folder in [UPLOAD_FOLDER, AUDIO_FOLDER]:
+    if not os.path.exists(folder):
+        os.makedirs(folder)
 
 def init_db():
-    with sqlite3.connect(DB) as conn:
-        c = conn.cursor()
-        c.execute('''CREATE TABLE IF NOT EXISTS progress 
-                     (id TEXT PRIMARY KEY, data TEXT, updated INTEGER)''')
-        c.execute('''CREATE TABLE IF NOT EXISTS ieps 
-                     (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, goals TEXT, timestamp INTEGER)''')
-        c.execute('''CREATE TABLE IF NOT EXISTS stories 
-                     (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, text TEXT, timestamp INTEGER)''')
-        c.execute('''CREATE TABLE IF NOT EXISTS videos 
-                     (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT, path TEXT, description TEXT)''')
-        conn.commit()
+    try:
+        with sqlite3.connect(DB) as conn:
+            c = conn.cursor()
+            c.execute('''CREATE TABLE IF NOT EXISTS progress 
+                         (id TEXT PRIMARY KEY, data TEXT, updated INTEGER)''')
+            c.execute('''CREATE TABLE IF NOT EXISTS ieps 
+                         (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, goals TEXT, timestamp INTEGER)''')
+            c.execute('''CREATE TABLE IF NOT EXISTS stories 
+                         (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, text TEXT, timestamp INTEGER)''')
+            c.execute('''CREATE TABLE IF NOT EXISTS videos 
+                         (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT, path TEXT, description TEXT)''')
+            c.execute('''CREATE TABLE IF NOT EXISTS audios 
+                         (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT, path TEXT, description TEXT)''')
+            conn.commit()
+
+            # Insert sample audios if table is empty
+            c.execute('SELECT COUNT(*) FROM audios')
+            if c.fetchone()[0] == 0:
+                sample_audios = [
+                    ('algebra.weba', os.path.join(AUDIO_FOLDER, 'algebra.weba'), 'Mathematics – Algebra'),
+                    ('photosynthesis.weba', os.path.join(AUDIO_FOLDER, 'photosynthesis.weba'), 'Science – Photosynthesis'),
+                    ('noun.weba', os.path.join(AUDIO_FOLDER, 'noun.weba'), 'Languages – Noun')
+                ]
+                source_files = [
+                    ('C:\\Users\\chaat\\Downloads\\videoplayback (1).weba', 'algebra.weba'),
+                    ('C:\\Users\\chaat\\Downloads\\videoplayback (14).weba', 'photosynthesis.weba'),
+                    ('C:\\Users\\chaat\\Downloads\\videoplayback (2).weba', 'noun.weba')
+                ]
+                for src, dst in source_files:
+                    dst_path = os.path.join(AUDIO_FOLDER, dst)
+                    if os.path.exists(src):
+                        shutil.copy2(src, dst_path)
+                    else:
+                        print(f"Warning: Source file {src} not found, skipping.")
+                for filename, path, desc in sample_audios:
+                    if os.path.exists(path):
+                        c.execute('INSERT INTO audios (filename, path, description) VALUES (?, ?, ?)', (filename, path, desc))
+                    else:
+                        print(f"Warning: Audio file {path} not found, skipping database entry.")
+                conn.commit()
+    except sqlite3.Error as e:
+        print(f"Database error: {e}")
+    except Exception as e:
+        print(f"Error during initialization: {e}")
 
 init_db()
 
@@ -97,219 +133,341 @@ def normalize_question(text):
 def secure_filename(filename):
     return ''.join(c for c in filename if c.isalnum() or c in ('.', '_', '-')).rstrip()
 
+# New base64-encoded QR code image (generated for 'http://localhost:5000/audios')
+QR_CODE_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAXIAAAFyAQAAAADAX2ykAAACj0lEQVR4nO2bTYrjMBCFX40Ms7RgDjBHkW/W9JH6BtJR+gAD0jJg82ZRkp009JAwjmNBaREc+Vs8KOpHVbIQj6z04yEcMN5444033njjv+OlrgEiHpBpA0p7Nx2ox/id+UCSzAAjFgEAiPhFADiSJG/5Z+sxfme+rB5aBiD5ZuQJgIgMR+sxfh9++PJfQvZA+Bj0hyjH6jH+yXzyAJJ3RPKOMr1aj/G78CPJePW0CJlrkCY5H63H+F35JCIiHkD4HCBv2VEmOAJYtHw+Vo/xO/Gaf2+alIsQBWDyDvzy7nT6jb+HlwmATEX0QITkF5FpvMjm2DIdqMf4vXjo4TZkR2CcoflXV3ZEyA0MJBnPpt/4+/jxIgifP8lYRL0WyQN8/z3D+hv98s14V14LMK6eHOGIwNn8t2s+5EW0dQWtmh1rp3KcwQignp5Oqt/471bNv+qhM2omhqs5WfPvaP7bKX+TXAFstsQ6WqiVltm3W57MjrVNVQYwlqEFZA3SF+tv9MlfxWc1aNjceZzBOJKMYy2izX9749fzL1qGHdlisVZagNXP/fLgtuK6F1FjNtZy2uzbJX9tX67+q52sdvTVxGz27ZG/qp+b/zpuWbeuLWafTb/x9/CtyFpLq1KHhLq3NaFPqt/4f/Pb/UkEXkTedKDfelrJ7l/1ylfDhQgA5ReYRJ9mJnGUOlP6Y+ffPvnmmMUD4QMQjBlIHoKQvSDJLX82/cY/xm9NDr571P5GvRj9Cj3GP4dfBCE7yluuGzK9VI/x/8ePrb8R8qKjfb2fg1K/WTlYj/H78LfzozoVZEQbN2hj2vrPvfJi33cbb7zxxhtv/OH8X+crvczN9KNgAAAAAElFTkSuQmCC"
+
 class RequestHandler(http.server.BaseHTTPRequestHandler):
+    def set_cors_headers(self):
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+
+    def do_OPTIONS(self):
+        self.send_response(200)
+        self.set_cors_headers()
+        self.end_headers()
+
     def do_GET(self):
         parsed_path = urlparse(self.path)
         path = parsed_path.path
+        self.set_cors_headers()
+
         if path.startswith('/sync/progress/'):
             id = path[len('/sync/progress/'):]
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('SELECT data, updated FROM progress WHERE id = ?', (id,))
-                row = c.fetchone()
-                if row:
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT data, updated FROM progress WHERE id = ?', (id,))
+                    row = c.fetchone()
+                    if row:
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(json.dumps({'data': json.loads(row[0]), 'updated': row[1]}).encode())
+                    else:
+                        self.send_response(404)
+                        self.send_header('Content-Type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(json.dumps({'error': 'Progress not found'}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path == '/sync/ieps':
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT id, name, goals, timestamp FROM ieps')
+                    rows = c.fetchall()
+                    ieps = [{'id': r[0], 'name': r[1], 'goals': r[2], 'timestamp': r[3]} for r in rows]
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/json')
                     self.end_headers()
-                    self.wfile.write(json.dumps({'data': json.loads(row[0]), 'updated': row[1]}).encode())
-                else:
-                    self.send_response(404)
+                    self.wfile.write(json.dumps({'ieps': ieps}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path == '/sync/stories':
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT id, title, text, timestamp FROM stories')
+                    rows = c.fetchall()
+                    stories = [{'id': r[0], 'title': r[1], 'text': r[2], 'timestamp': r[3]} for r in rows]
+                    self.send_response(200)
                     self.send_header('Content-Type', 'application/json')
                     self.end_headers()
-                    self.wfile.write(json.dumps({'error': 'not found'}).encode())
-        elif path == '/sync/ieps':
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('SELECT id, name, goals, timestamp FROM ieps')
-                rows = c.fetchall()
-                ieps = [{'id': r[0], 'name': r[1], 'goals': r[2], 'timestamp': r[3]} for r in rows]
-                self.send_response(200)
+                    self.wfile.write(json.dumps({'stories': stories}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'ieps': ieps}).encode())
-        elif path == '/sync/stories':
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('SELECT id, title, text, timestamp FROM stories')
-                rows = c.fetchall()
-                stories = [{'id': r[0], 'title': r[1], 'text': r[2], 'timestamp': r[3]} for r in rows]
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'stories': stories}).encode())
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
         elif path.startswith('/video/'):
             video_id = path[len('/video/'):]
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('SELECT path FROM videos WHERE id = ?', (video_id,))
-                row = c.fetchone()
-                if row:
-                    self.send_response(200)
-                    self.send_header('Content-Type', 'video/mp4')
-                    self.end_headers()
-                    with open(row[0], 'rb') as f:
-                        self.wfile.write(f.read())
-                else:
-                    self.send_response(404)
-                    self.send_header('Content-Type', 'application/json')
-                    self.end_headers()
-                    self.wfile.write(json.dumps({'error': 'not found'}).encode())
-        elif path == '/videos':
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('SELECT id, filename, description FROM videos')
-                rows = c.fetchall()
-                videos = [{'id': r[0], 'filename': r[1], 'description': r[2]} for r in rows]
-                self.send_response(200)
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT path FROM videos WHERE id = ?', (video_id,))
+                    row = c.fetchone()
+                    if row and os.path.exists(row[0]):
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'video/mp4')
+                        self.end_headers()
+                        with open(row[0], 'rb') as f:
+                            self.wfile.write(f.read())
+                    else:
+                        self.send_response(404)
+                        self.send_header('Content-Type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(json.dumps({'error': 'Video not found or file missing'}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'videos': videos}).encode())
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path.startswith('/audio/'):
+            audio_id = path[len('/audio/'):]
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT path FROM audios WHERE id = ?', (audio_id,))
+                    row = c.fetchone()
+                    if row and os.path.exists(row[0]):
+                        mime_type = 'audio/webm' if row[0].endswith('.weba') else 'audio/mpeg'
+                        self.send_response(200)
+                        self.send_header('Content-Type', mime_type)
+                        self.end_headers()
+                        with open(row[0], 'rb') as f:
+                            self.wfile.write(f.read())
+                    else:
+                        self.send_response(404)
+                        self.send_header('Content-Type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(json.dumps({'error': 'Audio not found or file missing'}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path == '/videos':
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT id, filename, description FROM videos')
+                    rows = c.fetchall()
+                    videos = [{'id': r[0], 'filename': r[1], 'description': r[2]} for r in rows]
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'videos': videos}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path == '/audios':
+            try:
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('SELECT id, filename, description FROM audios')
+                    rows = c.fetchall()
+                    audios = [{'id': r[0], 'filename': r[1], 'description': r[2]} for r in rows]
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'audios': audios}).encode())
+            except sqlite3.Error as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Database error: {e}'}).encode())
+        elif path == '/qr-pdf':
+            try:
+                qr_image_data = base64.b64decode(QR_CODE_BASE64)
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/png')
+                self.send_header('Content-Length', len(qr_image_data))
+                self.end_headers()
+                self.wfile.write(qr_image_data)
+            except Exception as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'QR code error: {e}'}).encode())
         else:
             self.send_response(404)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(json.dumps({'error': 'not found'}).encode())
+            self.wfile.write(json.dumps({'error': 'Endpoint not found'}).encode())
 
     def do_POST(self):
         parsed_path = urlparse(self.path)
         path = parsed_path.path
         content_length = int(self.headers.get('Content-Length', 0))
+        self.set_cors_headers()
+
         if path == '/tutor/ask':
-            data = json.loads(self.rfile.read(content_length).decode())
-            question = normalize_question(data.get('question', ''))
-            response = qa.get(question, qa['default'])
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({'response': response}).encode())
+            try:
+                data = json.loads(self.rfile.read(content_length).decode())
+                question = normalize_question(data.get('question', ''))
+                response = qa.get(question, qa['default'])
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'response': response}).encode())
+            except json.JSONDecodeError:
+                self.send_response(400)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': 'Invalid JSON'}).encode())
         elif path == '/sync/progress':
-            data = json.loads(self.rfile.read(content_length).decode())
-            id = data.get('id')
-            prog_data = json.dumps(data.get('data', {}))
-            updated = data.get('updated', int(time.time()))
-            if not id:
-                self.send_response(400)
+            try:
+                data = json.loads(self.rfile.read(content_length).decode())
+                id = data.get('id')
+                prog_data = json.dumps(data.get('data', {}))
+                updated = data.get('updated', int(time.time()))
+                if not id:
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'ID required'}).encode())
+                    return
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('INSERT OR REPLACE INTO progress (id, data, updated) VALUES (?, ?, ?)', (id, prog_data, updated))
+                    conn.commit()
+                self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'error': 'id required'}).encode())
-                return
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('INSERT OR REPLACE INTO progress (id, data, updated) VALUES (?, ?, ?)', (id, prog_data, updated))
-                conn.commit()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({'status': 'success'}).encode())
+                self.wfile.write(json.dumps({'status': 'success'}).encode())
+            except (json.JSONDecodeError, sqlite3.Error) as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Error: {e}'}).encode())
         elif path == '/sync/ieps':
-            data = json.loads(self.rfile.read(content_length).decode())
-            name = data.get('name')
-            goals = data.get('goals')
-            timestamp = data.get('timestamp', int(time.time()))
-            if not name or not goals:
-                self.send_response(400)
+            try:
+                data = json.loads(self.rfile.read(content_length).decode())
+                name = data.get('name')
+                goals = data.get('goals')
+                timestamp = data.get('timestamp', int(time.time()))
+                if not name or not goals:
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'Name and goals required'}).encode())
+                    return
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('INSERT INTO ieps (name, goals, timestamp) VALUES (?, ?, ?)', (name, goals, timestamp))
+                    conn.commit()
+                self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'error': 'name and goals required'}).encode())
-                return
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('INSERT INTO ieps (name, goals, timestamp) VALUES (?, ?, ?)', (name, goals, timestamp))
-                conn.commit()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({'status': 'success'}).encode())
+                self.wfile.write(json.dumps({'status': 'success'}).encode())
+            except (json.JSONDecodeError, sqlite3.Error) as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Error: {e}'}).encode())
         elif path == '/sync/stories':
-            data = json.loads(self.rfile.read(content_length).decode())
-            title = data.get('title')
-            text = data.get('text')
-            timestamp = data.get('timestamp', int(time.time()))
-            if not title or not text:
-                self.send_response(400)
+            try:
+                data = json.loads(self.rfile.read(content_length).decode())
+                title = data.get('title')
+                text = data.get('text')
+                timestamp = data.get('timestamp', int(time.time()))
+                if not title or not text:
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'Title and text required'}).encode())
+                    return
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('INSERT INTO stories (title, text, timestamp) VALUES (?, ?, ?)', (title, text, timestamp))
+                    conn.commit()
+                self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'error': 'title and text required'}).encode())
-                return
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('INSERT INTO stories (title, text, timestamp) VALUES (?, ?, ?)', (title, text, timestamp))
-                conn.commit()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-        elif path == '/upload/video':
-            content_type = self.headers.get('Content-Type', '')
-            if not content_type.startswith('multipart/form-data'):
-                self.send_response(400)
+                self.wfile.write(json.dumps({'status': 'success'}).encode())
+            except (json.JSONDecodeError, sqlite3.Error) as e:
+                self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({'error': 'Content-Type must be multipart/form-data'}).encode())
-                return
-
-            boundary = content_type.split("boundary=")[-1].encode()
-            remainbytes = int(self.headers['Content-Length'])
-            line = self.rfile.readline()
-            remainbytes -= len(line)
-            if boundary not in line:
-                self.send_response(400)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'error': 'Content does not start with boundary'}).encode())
-                return
-
-            # Parse headers
-            line = self.rfile.readline()
-            remainbytes -= len(line)
-            fn = None
-            description = ''
-            while line.strip():
-                if b'filename=' in line:
-                    fn = line.decode().split('filename=')[1].split('"')[1]
+                self.wfile.write(json.dumps({'error': f'Error: {e}'}).encode())
+        elif path == '/upload/audio':
+            try:
+                content_type = self.headers.get('Content-Type', '')
+                if not content_type.startswith('multipart/form-data'):
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'Content-Type must be multipart/form-data'}).encode())
+                    return
+                boundary = content_type.split("boundary=")[-1].encode()
+                remainbytes = int(self.headers['Content-Length'])
                 line = self.rfile.readline()
                 remainbytes -= len(line)
-
-            # Skip empty line
-            line = self.rfile.readline()
-            remainbytes -= len(line)
-
-            if not fn:
-                self.send_response(400)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({'error': 'no filename'}).encode())
-                return
-
-            filename = secure_filename(fn)
-            path = os.path.join(UPLOAD_FOLDER, filename)
-            with open(path, 'wb') as f:
-                preline = self.rfile.readline()
-                remainbytes -= len(preline)
-                while remainbytes > 0:
+                if boundary not in line:
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'Content does not start with boundary'}).encode())
+                    return
+                line = self.rfile.readline()
+                remainbytes -= len(line)
+                fn = None
+                description = ''
+                while line.strip():
+                    if b'filename=' in line:
+                        fn = line.decode().split('filename=')[1].split('"')[1]
                     line = self.rfile.readline()
                     remainbytes -= len(line)
-                    if boundary in line:
-                        f.write(preline.rstrip(b'\r\n'))
-                        break
-                    else:
-                        f.write(preline)
-                        preline = line
-
-            # Optionally, parse description from the multipart if present (not implemented here)
-            with sqlite3.connect(DB) as conn:
-                c = conn.cursor()
-                c.execute('INSERT INTO videos (filename, path, description) VALUES (?, ?, ?)', (filename, path, description))
-                conn.commit()
-                video_id = c.lastrowid
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({'status': 'success', 'id': video_id}).encode())
+                line = self.rfile.readline()
+                remainbytes -= len(line)
+                if not fn:
+                    self.send_response(400)
+                    self.send_header('Content-Type', 'application/json')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'error': 'No filename provided'}).encode())
+                    return
+                filename = secure_filename(fn)
+                path = os.path.join(AUDIO_FOLDER, filename)
+                with open(path, 'wb') as f:
+                    preline = self.rfile.readline()
+                    remainbytes -= len(preline)
+                    while remainbytes > 0:
+                        line = self.rfile.readline()
+                        remainbytes -= len(line)
+                        if boundary in line:
+                            f.write(preline.rstrip(b'\r\n'))
+                            break
+                        else:
+                            f.write(preline)
+                            preline = line
+                with sqlite3.connect(DB) as conn:
+                    c = conn.cursor()
+                    c.execute('INSERT INTO audios (filename, path, description) VALUES (?, ?, ?)', (filename, path, description or filename))
+                    conn.commit()
+                    audio_id = c.lastrowid
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'status': 'success', 'id': audio_id}).encode())
+            except Exception as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': f'Upload error: {e}'}).encode())
         else:
             self.send_response(404)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(json.dumps({'error': 'not found'}).encode())
+            self.wfile.write(json.dumps({'error': 'Endpoint not found'}).encode())
 
 with socketserver.TCPServer(("", PORT), RequestHandler) as httpd:
     print(f"Serving at port {PORT}")
