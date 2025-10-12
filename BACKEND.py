@@ -149,25 +149,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # --- List available audio files with full URLs ---
         if path == '/audios' or path == '/audios/':
             try:
-                result = {}
+                audios = []
+                description_map = {
+                    'Mathematics': 'Mathematics – Algebra',
+                    'Science': 'Science – Photosynthesis',
+                    'Languages': 'Languages – Noun'
+                }
                 if os.path.exists(AUDIO_FOLDER):
                     for subject in os.listdir(AUDIO_FOLDER):
                         subject_path = os.path.join(AUDIO_FOLDER, subject)
                         if os.path.isdir(subject_path):
                             files = [f for f in os.listdir(subject_path) if f.endswith(('.mp3', '.wav', '.ogg'))]
-                            if files:
-                                result[subject] = [
-                                    {
-                                        "name": os.path.splitext(f)[0],
-                                        "url": f"http://127.0.0.1:{PORT}/audio/{subject}/{f}"
-                                    }
-                                    for f in files
-                                ]
+                            description = description_map.get(subject, f"{subject} – Unknown")
+                            for f in files:
+                                audios.append({
+                                    "id": f"{subject}/{f}",
+                                    "description": description,
+                                    "name": os.path.splitext(f)[0],
+                                    "url": f"http://127.0.0.1:{PORT}/audio/{subject}/{f}"
+                                })
                     self.send_response(200)
                     self.set_cors_headers()
                     self.send_header('Content-Type', 'application/json')
                     self.end_headers()
-                    self.wfile.write(json.dumps(result).encode())
+                    self.wfile.write(json.dumps({'audios': audios}).encode())
                 else:
                     self.send_response(404)
                     self.set_cors_headers()
