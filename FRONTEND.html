@@ -204,6 +204,8 @@
 
   <div id="subtitleOverlay" style="position:fixed;left:0;right:0;bottom:0;padding:1rem;background:rgba(2,6,23,0.9);color:white;font-size:1.4rem;display:none;text-align:center;z-index:1000" aria-live="polite"></div>
 
+  <div id="audio-list"></div>
+
   <script>
     // Sanitize text to prevent XSS
     function sanitizeText(text) {
@@ -695,7 +697,7 @@
       }
     });
 
-    // Load audios function with retry and better error handling
+    // Load audios function with dynamic MIME types and error handling
     async function loadAudios(retries = 3, delay = 2000) {
       const audioDivs = {
         'Mathematics – Algebra': document.getElementById('recMath'),
@@ -703,13 +705,24 @@
         'Languages – Noun': document.getElementById('recLang')
       };
 
+      // Map file extensions to MIME types
+      const mimeTypes = {
+        '.mp3': 'audio/mpeg',
+        '.wav': 'audio/wav',
+        '.ogg': 'audio/ogg'
+      };
+
       for (let attempt = 1; attempt <= retries; attempt++) {
         try {
-        const res = await fetch('http://127.0.0.1:5000/audios', { method: 'GET', headers: { 'Accept': 'application/json' } });
+          const res = await fetch('http://127.0.0.1:5000/audios', {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' }
+          });
 
           if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
           const data = await res.json();
-          
+          console.log('Audio API response:', data); // Debug log to inspect response
+
           if (!data.audios || data.audios.length === 0) {
             Object.values(audioDivs).forEach(div => {
               div.innerHTML = '<em>No audio files available on server.</em>';
@@ -726,12 +739,23 @@
           data.audios.forEach(audio => {
             const targetDiv = audioDivs[audio.description];
             if (targetDiv) {
+              // Get file extension from audio.id
+              const ext = audio.id.slice(audio.id.lastIndexOf('.')).toLowerCase();
+              const mimeType = mimeTypes[ext] || 'audio/mpeg'; // Fallback to audio/mpeg
+              const srcUrl = `http://127.0.0.1:5000/audio/${audio.id}`;
               targetDiv.innerHTML = `
-                <source src="http://127.0.0.1:5000/audio/${audio.id}" type="audio/mpeg">
-
-                  Your browser does not support the audio element.
+                <audio controls>
+                  <source src="${srcUrl}" type="${mimeType}">
+                  Your browser does not support the audio element or the file cannot be loaded.
                 </audio>
               `;
+              // Add error listener for audio element
+              const audioElement = targetDiv.querySelector('audio');
+              audioElement.addEventListener('error', (e) => {
+                console.error(`Audio error for ${srcUrl}:`, e);
+                targetDiv.innerHTML = `<em>Failed to load audio: ${e.target.error?.message || 'Unknown error'}. Check server or file format.</em>`;
+              });
+              console.log(`Audio loaded: ${srcUrl}, MIME: ${mimeType}`); // Debug log
               targetDiv.classList.remove('loading');
             }
           });
@@ -740,7 +764,7 @@
           console.error(`Attempt ${attempt} failed to load audios: ${e.message}`);
           if (attempt === retries) {
             Object.values(audioDivs).forEach(div => {
-              div.innerHTML = `<em>Failed to load audio: Server unreachable or invalid response. Please check connection.</em>`;
+              div.innerHTML = `<em>Failed to load audio: ${e.message}. Ensure server is running and audio files exist.</em>`;
               div.classList.remove('loading');
             });
           } else {
@@ -761,28 +785,5 @@
       printWindow.print();
     });
   </script>
-  <div id="audio-list"></div>
-
-<script>
-fetch('http://127.0.0.1:5000/audios')
-  .then(res => res.json())
-  .then(data => {
-    const listDiv = document.getElementById('audio-list');
-    data.audios.forEach(audio => {
-      const div = document.createElement('div');
-      div.innerHTML = `
-        <p>${audio.description}</p>
-        <audio controls>
-          <source src="http://127.0.0.1:5000/audio/${audio.id}" type="audio/mpeg">
-          Your browser does not support the audio element.
-        </audio>
-      `;
-      listDiv.appendChild(div);
-    });
-  })
-  .catch(err => console.error('Error fetching audios:', err));
-</script>
-
 </body>
-
 </html>
